@@ -1,12 +1,13 @@
 import os
 from dotenv import load_dotenv
+from neo4j_graphrag.embeddings import OllamaEmbeddings
 load_dotenv()
 
 from neo4j import GraphDatabase
 from neo4j_graphrag.embeddings.openai import OpenAIEmbeddings
-from neo4j_graphrag.llm import OpenAILLM
+from neo4j_graphrag.llm import OllamaLLM
 from neo4j_graphrag.generation import GraphRAG
-
+from neo4j_graphrag.retrievers import VectorCypherRetriever
 # Connect to Neo4j database
 driver = GraphDatabase.driver(
     os.getenv("NEO4J_URI"), 
@@ -17,16 +18,31 @@ driver = GraphDatabase.driver(
 )
 
 # Create embedder
-embedder = OpenAIEmbeddings(model="text-embedding-ada-002")
+embedder = OllamaEmbeddings(model="rjmalagon/gte-qwen2-1.5b-instruct-embed-f16")
 
 # Define retrieval query
-retrieval_query =
+
+retrieval_query = """
+MATCH (node)<-[r:RATED]-()
+RETURN 
+  node.title AS title, node.plot AS plot, score AS similarityScore, 
+  collect { MATCH (node)-[:IN_GENRE]->(g) RETURN g.name } as genres, 
+  collect { MATCH (node)<-[:ACTED_IN]->(a) RETURN a.name } as actors, 
+  avg(r.rating) as userRating
+ORDER BY userRating DESC
+"""
 
 # Create retriever
-retriever = 
+retriever = VectorCypherRetriever(
+    driver,
+    neo4j_database=os.getenv("NEO4J_DATABASE"),
+    index_name="moviePlots",
+    embedder=embedder,
+    retrieval_query=retrieval_query,
+)
 
 #  Create the LLM
-llm = OpenAILLM(model_name="gpt-5.2")
+llm = OllamaLLM(model_name="mistral")
 
 # Create GraphRAG pipeline
 rag = GraphRAG(retriever=retriever, llm=llm)

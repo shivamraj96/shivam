@@ -3,9 +3,10 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from neo4j import GraphDatabase
-from neo4j_graphrag.llm import OpenAILLM
+from neo4j_graphrag.llm import OllamaLLM
 from neo4j_graphrag.generation import GraphRAG
-
+from neo4j_graphrag.retrievers import VectorRetriever
+from neo4j_graphrag.embeddings import OllamaEmbeddings
 # Connect to Neo4j database
 driver = GraphDatabase.driver(
     os.getenv("NEO4J_URI"), 
@@ -16,24 +17,22 @@ driver = GraphDatabase.driver(
 )
 
 # Create LLM 
-t2c_llm =
-
+t2c_llm = OllamaLLM(model_name="mistral")
+embedder = OllamaEmbeddings(model="rjmalagon/gte-qwen2-1.5b-instruct-embed-f16")
 
 # Build the retriever
-retriever = 
+retriever = VectorRetriever(
+    driver,
+    neo4j_database=os.getenv("NEO4J_DATABASE"),
+    index_name="moviePlots",
+    embedder=embedder,
+    return_properties=["title", "plot"],
+)
 
-llm = OpenAILLM(model_name="gpt-5.2")
-rag = GraphRAG(retriever=retriever, llm=llm)
+# Search for similar items
+result = retriever.search(query_text="Toys coming alive", top_k=5)
 
-query_text = "Which movies did Hugo Weaving star in?"
-
-response = rag.search(
-    query_text=query_text,
-    return_context=True
-    )
-
-print(response.answer)
-print("CYPHER :", response.retriever_result.metadata["cypher"])
-print("CONTEXT:", response.retriever_result.items)
-
+# Parse results
+for item in result.items:
+    print(item.content, item.metadata["score"])
 driver.close()
